@@ -32441,7 +32441,12 @@ function Yh() {
   return typeof document < "u" && !!document.querySelector("script[data-asset]");
 }
 function pn(A) {
-  if (va.__AB) return va.__AB[A] || null;
+  if (va.__AB) {
+    let b = va.__AB[A];
+    // v1.411 · versión web: si aún no ha bajado, se pide con prioridad (la lectura de ahora devuelve null)
+    if (!b && va.__pwAsset && va.__pwAsset.lazy && va.__pwAsset.has(A) && !va.__pwAsset.ready(A)) (va.__pwAsset.wait(A), console.warn("recurso aún sin descargar", A));
+    return b || null;
+  }
   if (typeof document > "u") return null;
   let e = document.querySelector(`script[data-asset="${A}"]`);
   if (!e) return null;
@@ -32479,10 +32484,12 @@ function Zh() {
   return A;
 }
 function rr(A) {
-  if (va.__AB)
-    return Object.keys(va.__AB)
-      .filter((e) => e.startsWith(A))
-      .sort();
+  if (va.__AB) {
+    let r = Object.keys(va.__AB).filter((e) => e.startsWith(A));
+    // v1.411 · versión web: la música (partido y elección de personaje) se lista aunque no haya bajado; se espera al decodificarla
+    if (va.__pwAsset && va.__pwAsset.lazy && /^(mmus|msel)\//.test(A)) for (let k of va.__pwAsset.keys(A)) if (!r.includes(k)) r.push(k);
+    return r.sort();
+  }
   if (typeof document > "u") return [];
   return [...document.querySelectorAll("script[data-asset]")]
     .map((e) => e.dataset.asset)
@@ -32597,12 +32604,21 @@ var Kf = !1,
   hq = 4242,
   Kh = () => ((hq = (hq * 16807) % 2147483647), (hq - 1) / 2147483646),
   Ei = (A, e) => A + Kh() * (e - A);
+// v1.411 · versión web: espera a que un recurso haya bajado (con prioridad); en el APK y en PC no espera nada
+function pwHas(A) {
+  return !!(va.__pwAsset && va.__pwAsset.lazy && va.__pwAsset.has(A));
+}
+function pwNeed(A) {
+  let P = va.__pwAsset;
+  return P && P.lazy && P.has(A) && !P.ready(A) ? P.wait(A) : Promise.resolve();
+}
 function Qn(A) {
   return pn(A);
 }
 var Wh = new xl().setMeshoptDecoder(PV);
 async function Eq(A) {
   if (typeof document < "u" && document.readyState === "loading") await new Promise((i) => document.addEventListener("DOMContentLoaded", i, { once: !0 }));
+  await pwNeed(A); // v1.411
   let e = Qn(A);
   if (!e) return null;
   return new Promise((i) =>
@@ -32618,6 +32634,7 @@ async function Eq(A) {
 }
 async function JI(A) {
   if (typeof document < "u" && document.readyState === "loading") await new Promise((i) => document.addEventListener("DOMContentLoaded", i, { once: !0 }));
+  await pwNeed(A); // v1.411
   let e = Qn(A);
   if (!e) return Promise.resolve(null);
   return new Promise((i) =>
@@ -54675,6 +54692,7 @@ class Hq {
   async _decodeAsset(A) {
     let e = this._decAsset || (this._decAsset = {});
     if (e[A]) return e[A];
+    if (typeof pwNeed === "function") await pwNeed(A); // v1.411 · versión web: espera a que haya bajado
     let i = pn(A);
     if (!i || !this.ctx) return null;
     let t = this.ctx;
@@ -99015,7 +99033,7 @@ cC.style.cssText =
 document.addEventListener("DOMContentLoaded", () => document.body.appendChild(cC));
 if (document.body) document.body.appendChild(cC);
 var KV = new Set(),
-  vE = "1.410";
+  vE = "1.411";
 function pE(A) {
   try {
     let e = JSON.parse(localStorage.getItem("pw_errlog") || "[]");
@@ -105400,7 +105418,7 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
     let M = {};
     q.onNeedModel = (u) => {
       if (M[u]) return M[u];
-      if (!q.charLib || !lP(u)) return null;
+      if (!q.charLib || !(lP(u) || pwHas(u))) return null; // v1.411 · versión web: también si aún está bajando
       return (M[u] = JI(u)
         .then((E) => {
           let U = ie.texCap || 4096;
@@ -106917,8 +106935,36 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
       } else (M.classList.remove("ld5", "ldn"), (M.style.backgroundImage = `var(--ui-${E})`));
     };
   setTimeout(Yi, 0);
-  let co = async (M, u) => {
+  // v1.411 · versión web: antes de cada partido (y jefe y ejercicio) se espera a que haya bajado todo el juego, con los MB en pantalla
+  let pwAllAssets = async () => {
+      let P = window.__pwAsset;
+      if (!P || !P.lazy) return;
+      if (!P.essentialDone()) {
+        let EN = eg && eg !== "es",
+          t = () => {
+            let g = P.progress();
+            Yo(
+              0.04 + 0.04 * (g.essBytes ? g.essGot / g.essBytes : 1),
+              (EN ? "Downloading the rest of the game (first time only) · " : "Descargando el resto del juego (solo la primera vez) · ") +
+                Math.round(g.essGot / 1e6) +
+                " / " +
+                Math.round(g.essBytes / 1e6) +
+                " MB",
+            );
+          },
+          iv = setInterval(t, 400);
+        t();
+        try {
+          await P.essential();
+        } finally {
+          clearInterval(iv);
+        }
+      }
+      if (window.__pwRkFill) await window.__pwRkFill;
+    },
+    co = async (M, u) => {
       if (navigator.webdriver && !/[?&]loadscr/.test(location.search)) {
+        await pwAllAssets();
         if (u)
           try {
             await u();
@@ -106933,7 +106979,7 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
       let E = W("load"),
         U = performance.now();
       try {
-        if ((Yi(), (E.hidden = !1), E.classList.add("match"), Yo(0.08, "Preparando la pista…"), await xo(), await xo(), u)) {
+        if ((Yi(), (E.hidden = !1), E.classList.add("match"), await pwAllAssets(), Yo(0.08, "Preparando la pista…"), await xo(), await xo(), u)) {
           Yo(0.2, "Cargando jugadores…");
           try {
             await u();
@@ -111001,19 +111047,36 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
       }
       if (!OA.racketLib) {
         let u = It.map((F) => F.id),
-          E = await Promise.all(u.map((F) => JI("rk/" + F).catch(() => null)));
-        if (Ss.cls === "pclow" || Ss.cls === "lowmob" || Ss.cls === "mob" || window.__rkLite) {
-          for (let F of E)
-            if (F)
-              try {
-                xL(F, Ss.cls === "pc" ? 1 : 0);
-              } catch (d) {
-                console.warn("pala ligera", d);
-              }
-        }
+          // v1.411 · versión web: al arrancar solo las palas de serie y las que llevan los jugadores; las demás se cargan cuando
+          // termina la descarga del juego (__pwRkFill) y el partido las espera. `PW_RKLAZY_OLD` = todas al arrancar.
+          lz = window.__pwAsset && window.__pwAsset.lazy && !globalThis.PW_RKLAZY_OLD,
+          now0 = lz
+            ? (() => {
+                let S = new Set(["equilibrada", "martillo", "bisturi", "cuchilla", "muro", "nube"]);
+                try {
+                  for (let f of [h.racket, h.mateRacket, ...(q.rackets || [])]) if (f) S.add(f);
+                  for (let f of [h.me, h.mate]) if (f) S.add(yo(f, 0).rkModel);
+                } catch (f) {}
+                return u.filter((f) => S.has(f) || window.__pwAsset.ready("rk/" + f));
+              })()
+            : u,
+          rkLoad = async (ids) => {
+            let R = await Promise.all(ids.map((F) => JI("rk/" + F).catch(() => null)));
+            if (Ss.cls === "pclow" || Ss.cls === "lowmob" || Ss.cls === "mob" || window.__rkLite) {
+              for (let F of R)
+                if (F)
+                  try {
+                    xL(F, Ss.cls === "pc" ? 1 : 0);
+                  } catch (d) {
+                    console.warn("pala ligera", d);
+                  }
+            }
+            return R;
+          },
+          E = await rkLoad(now0);
         let U = {};
         if (
-          (u.forEach((F, d) => {
+          (now0.forEach((F, d) => {
             if (E[d]) U[F] = E[d];
           }),
           (OA.racketLib = U),
@@ -111022,6 +111085,18 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
           OA.racketModel = U.equilibrada;
         for (let F of q.ath) if (F) F._rkId = null;
         q.setRackets(q.rackets);
+        if (lz && now0.length < u.length)
+          window.__pwRkFill = Promise.resolve()
+            .then(async () => {
+              let rest = u.filter((F) => !U[F]),
+                R = await rkLoad(rest); // cada una espera a su archivo (van justo detrás de lo del arranque)
+              rest.forEach((F, d) => {
+                if (R[d]) U[F] = R[d];
+              });
+              for (let F of q.ath) if (F) F._rkId = null;
+              if (!q.state || q.state.phase === "menu" || !q.inMatch) q.setRackets(q.rackets);
+            })
+            .catch((F) => console.warn("palas", F));
       }
       if (!q.charLib) {
         let u = ["pl_1", "pl_2", "pl_3", "pl_4", "pl_5", "pl_6", "pl_7"],
