@@ -60488,6 +60488,100 @@ function Gd(A) {
   }
   BM = new WeakMap();
 }
+// v1.412 · ANIMACIONES PW (ChatGPT, paquetes PW9 + parte2 + PW10 + PW11 + PW12; tools/pw_anim_build.py → assets/anim_pw/<id>.glb,
+// un banco por personaje con su esqueleto V9). pwMap decide qué clips usa el juego y en qué ranura; los que el motor aún no sabe
+// colocar (salidas de pared, filigranas, cinemáticas, abrazos…) se quedan en el banco sin usar. Con banco PW un jugador deja de usar
+// los clips de Mixamo/DM de las mismas ranuras (XG). globalThis.PW_ANIM_OLD = las animaciones de antes.
+var PW_LOCO = /^PW_loco_(f|b|l|r|fl|fr|bl|br)_(walk|jog|run)$|^PW_loco_f_sprint$|^PW_loco_b_run_r$/,
+  PW_SKIP = /_partido|ganador_punto|abrazo|derrota_partido|presentacion|vestuario|trofeo|entrada_pista/;
+function pwMap(m) {
+  let n = m.name,
+    s = m.slot,
+    mo = m.mode;
+  if (!n || PW_SKIP.test(n)) return null;
+  if (s === "loco") return PW_LOCO.test(n) ? { slot: "loco" } : null;
+  if (s === "ready") return n === "PW_ready_fondo" ? { slot: "ready" } : null;
+  if (s === "celebrate" || s === "sad" || s === "stagger" || s === "hitreact" || s === "knock" || s === "slip") return { slot: s };
+  if (s === "stun") return mo === "loop" ? null : { slot: s };
+  if (s === "getup_front") return n === "PW_levantarse_boca" ? { slot: s } : null;
+  if (s === "getup_back") return { slot: s };
+  if (s === "tired") return { slot: s };
+  if (s === "comm") return mo === "upper" ? { slot: "comm" } : null;
+  // golpes (solo los de cuerpo: «body»; los «upper/full» a la carrera necesitan la capa de carrera del motor)
+  let k = { fh: "fh", bh: "bh", vfh: "vfh", vbh: "vbh", ov: "ov", bj: "bj", sv: "sv" }[s];
+  if (!k || mo !== "body") return null;
+  let b = n.replace(/^PW_/, ""),
+    st = "flat",
+    tag = "";
+  if (/salida_pared|entre_piernas|por_detras|espaldas|apoyo_cristal|toque_desesperado|media_volea|carrera|abierto|dosmanos|tijera|gancho|contrapared_lateral|volea_estirada|_defensa/.test(b)) return null;
+  if (/^contrapared/.test(b)) ((tag = "contra"), (st = /globo/.test(b) ? "lob" : /cortada/.test(b) ? "slice" : "flat"));
+  else if (/globo/.test(b)) st = "lob";
+  else if (/dejada|chiquita/.test(b)) st = "drop";
+  else if (/bloqueo/.test(b)) st = "block";
+  else if (/cortado|cortada/.test(b)) st = "slice";
+  else if (/_top_|liftado/.test(b)) st = "top";
+  if (/apurado/.test(b)) tag = "rush";
+  if (/muybaja/.test(b)) tag = "low";
+  if (/remate_x3|remate_x4/.test(b)) tag = "x34";
+  if (/retrocediendo/.test(b)) tag = "back";
+  if (/sin_salto/.test(b)) tag = "noj";
+  if (/vibora/.test(b)) tag = "vibora";
+  if (/bajada_pared/.test(b)) tag = "bajada";
+  let it = /_suave/.test(b) ? 0 : /_fuerte/.test(b) ? 2 : 1;
+  return { slot: k, shot: !0, st, tag, it, ch: m.contactH || 0, low: tag === "low" };
+}
+function Gd2(A) {
+  if (!A || _r.some((x) => x.pw)) return;
+  for (let m of A) {
+    let r = pwMap(m);
+    if (!r) continue;
+    _r.push({
+      key: "mc:" + m.name,
+      src: m.name,
+      slot: r.slot,
+      shot: !!r.shot,
+      mode: r.shot ? "body" : m.mode || "full",
+      w: r.shot ? 0.6 : 0.8,
+      tI: m.tI || 0,
+      post: m.post,
+      dir: null,
+      root: r.shot ? "body" : r.slot === "ready" || r.slot === "loco" ? "loop" : /^getup_/.test(r.slot) ? "end" : "strip",
+      gait: r.slot === "loco",
+      mk: !1,
+      low: !!r.low,
+      pw: r,
+      pwm: m,
+    });
+  }
+  BM = new WeakMap();
+}
+// v1.412 · elige el clip PW de un golpe: misma ranura (fh, bh, vfh…), estilo (plano, liftado, cortado, globo, dejada, bloqueo),
+// altura de la bola en el impacto y fuerza; apurado si hay poco tiempo de preparación y «muy baja» con la bola a ras de suelo
+function pwScore(p, e) {
+  if (p.slot !== e.key) return 0;
+  let s = 10,
+    sh = e.shot,
+    tag = p.tag;
+  if (tag === "contra") return sh === "contra" ? 30 + (p.st === e.style ? 3 : 0) : 0;
+  if (sh === "contra") return 0;
+  if (tag === "x34") return sh === "x34" ? 30 : 0;
+  if (tag === "back") return sh === "back" ? 30 : 0;
+  if (tag === "vibora") return sh === "vibora" ? 30 : 0;
+  if (tag === "bajada") return sh === "bajada" ? 30 + (p.st === e.style ? 2 : 0) : 0;
+  if (sh === "vibora" || sh === "x34" || sh === "back") s -= 4;
+  if (tag === "noj") s += e.jump ? -3 : 2;
+  if (tag === "low") return (e.ballHeight ?? 1) < 0.38 ? 28 : 0;
+  if (tag === "rush") return (e.lead ?? 1) < 0.42 && !/^(lob|drop|block)$/.test(e.style || "") ? 24 - 3 * Math.abs(p.ch - (e.ballHeight ?? 1)) : 0;
+  let es = e.style || "flat";
+  if (p.st === es) s += 8;
+  else if (es === "top" && p.st === "flat") s += 4;
+  else if ((es === "drop" || es === "lob" || es === "block") !== (p.st === "drop" || p.st === "lob" || p.st === "block")) return 0;
+  if (p.ch) s -= 5 * Math.min(1.2, Math.abs(p.ch - (e.ballHeight ?? 1)));
+  let w = e.power ?? 0.5,
+    it = w < 0.4 ? 0 : w < 0.72 ? 1 : 2;
+  s += p.it === it ? 2 : p.it === 1 ? 0.8 : 0;
+  return Math.max(0.01, s);
+}
 function FG(A, e) {
   if (A === "contra") return e.shot === "contra" ? 3 : 0;
   if (e.shot === "contra") return 0;
@@ -60629,13 +60723,20 @@ function Ld(A, e) {
     n = t.parent.getWorldQuaternion(new WA());
   return { H: t, tr: s, tq: o, M: a, Mi: a.clone().invert(), Pw: n, Pwi: n.clone().invert(), rest: t.position.clone(), q0i: t.quaternion.clone().invert() };
 }
-function XG(A, e) {
+function XG(A, e, pw) {
   let i = BM.get(e);
   if (!i) BM.set(e, (i = new Map()));
-  if (i.has(A)) return i.get(A);
+  if (i.has(pw || A)) return i.get(pw || A);
   let t = fd(A, e),
-    s = {};
+    s = {},
+    pwS = null;
+  // v1.412 · banco PW del personaje: se retargetea igual que la biblioteca de siempre y sus ranuras sustituyen a las de Mixamo
+  if (pw) {
+    t = Object.assign({}, t, fd(pw, e));
+    pwS = new Set(_r.filter((x) => x.pw && t[x.src]).map((x) => (x.shot ? "#shot" : x.slot)));
+  }
   for (let [o, a] of [...Object.entries(JG), ..._r.map((n) => [n.key, n])]) {
+    if (pwS && a.slot && !a.pw && (a.shot ? pwS.has("#shot") : pwS.has(a.slot))) continue;
     let n = t[a.src];
     if (!n) continue;
     let r = a.from || 0,
@@ -60699,6 +60800,15 @@ function XG(A, e) {
         let B = y.clone().applyMatrix3(D.Mi);
         ((c[x * 3] = D.rest.x + B.x), (c[x * 3 + 1] = D.rest.y + B.y), (c[x * 3 + 2] = D.rest.z + B.z));
       }
+    }
+    // v1.412 · los clips PW van en el sitio (el motor mueve al jugador): recorrido, velocidad y dirección salen de sus metadatos
+    if (a.pw && a.gait && a.pwm) {
+      let pm = a.pwm,
+        rd = pm.rootDisp || [0, 0, 0],
+        dn = { f: [0, 1], b: [0, -1], l: [1, 0], r: [-1, 0], fl: [1, 1], fr: [-1, 1], bl: [1, -1], br: [-1, -1] }[(String(a.src).match(/loco_([a-z]+)_/) || [])[1]] || [0, 1],
+        dx = Math.hypot(rd[0], rd[2]) > 0.05 ? rd[0] : dn[0],
+        dz = Math.hypot(rd[0], rd[2]) > 0.05 ? rd[2] : dn[1];
+      ((V.dist = pm.stride || (pm.speed || 0) * P), (V.speed = pm.speed || V.dist / Math.max(0.001, P)), (V.gdir = Math.atan2(-dx, dz)));
     }
     if (a.gait && V.dist > 0.05)
       try {
@@ -60783,7 +60893,7 @@ function XG(A, e) {
         r = new Oo(o + "L", a.duration, n);
       ((r.userData = { ...a.userData }), (s[o + "L"] = r));
     }
-  return (i.set(A, s), s);
+  return (i.set(pw || A, s), s);
 }
 // v1.244 · jugadores lejanos con una malla más ligera en pantalla (Android y PC flojos). Con la cámara TV los dos del otro lado están a
 // 20-26 m: un hueco de 1,5 cm del cuerpo es menos de un píxel. Copia agrupada por celdas de posición (1/120 del cuerpo), hueso principal
@@ -61068,6 +61178,14 @@ class OA {
   }
   // v1.103 · copia de un clip sin las pistas de las tres falanges de cada dedo (comparte las demás pistas, el nombre, la duración y
   // `userData` con el original; mismo uuid para que la caché de acciones del mezclador lo trate como el mismo clip)
+  // v1.412 · banco de animaciones PW del personaje (assets/anim_pw/<id>.glb), o null si no hay o PW_ANIM_OLD. Si falta, lo pide
+  // (OA.onNeedPw, en 16_) y al llegar el juego rehace los jugadores (applyLooks mira _pwk)
+  static pwFor(id) {
+    if (globalThis.PW_ANIM_OLD || OA.pwOld || !id || !OA.mixLib) return null;
+    let l = OA.pwLibs && OA.pwLibs[id];
+    if (!l && OA.onNeedPw) OA.onNeedPw(id);
+    return l || null;
+  }
   static noFing(A) {
     if (!A || !A.tracks) return A;
     let e = OA._nfMap || (OA._nfMap = new WeakMap()),
@@ -61414,7 +61532,7 @@ class OA {
     if (((this.runPhase = 0), (this.mix = null), OA.mixLib))
       try {
         this._mixA = A;
-        let C = XG(OA.mixLib, A),
+        let C = XG(OA.mixLib, A, (this._pwk = OA.pwFor(this.persona && this.persona.pwId)) || void 0),
           m = this.model.scale.x;
         if (C.ready_keeper && C.strafeLs && C.strafeRs) {
           let q = _r.filter((x) => x.slot === "ready" && C[x.key]).map((x) => C[x.key]),
@@ -61464,7 +61582,7 @@ class OA {
               let Z = v(C[x]);
               (Z.setEffectiveTimeScale(0), (this.mix.sw[x] = Z));
             }
-          ((this.mix.mcList = _r.filter((x) => x.shot && C[x.key]).map((x) => ({ key: x.key, slot: x.slot, low: x.low }))), (this.mix.mcPool = {}));
+          ((this.mix.mcList = _r.filter((x) => x.shot && C[x.key]).map((x) => ({ key: x.key, slot: x.slot, low: x.low, pw: x.pw }))), (this.mix.mcPool = {}));
           for (let x of yd) this.mix.mcPool[x] = _r.filter((Z) => Z.slot === x && C[Z.key] && !OG.test(Z.key)).map((Z) => Z.key);
           let T = this.persona.gait || "normal",
             j = (x) => {
@@ -63104,6 +63222,16 @@ class OA {
     let e = (this.mix && this.mix.mcList) || [],
       i = 0,
       t = [];
+    // v1.412 · con banco PW: el clip que mejor encaja con el golpe (ranura, estilo, altura y fuerza); si ninguno encaja, el de siempre
+    if (e.length && e[0].pw) {
+      for (let s of e) {
+        let o = pwScore(s.pw, A);
+        if (o > i) ((i = o), (t = [s.key]));
+        else if (o && o === i) t.push(s.key);
+      }
+      if (t.length) return t[(this._mcRot = (this._mcRot || 0) + 1) % t.length];
+      return this._swClip(A);
+    }
     for (let s of e) {
       let o = FG(s.slot, A);
       // v1.79 · clips de bola baja (recogida/agacharse): solo con la bola por debajo de OA.lowClipH y entonces preferidos
@@ -65466,6 +65594,7 @@ class OA {
   commClip(k) {
     if (globalThis.PW_COMM_OFF || this.dive || this.swing || this.over) return !1;
     let K = "mc:MC_comm_pw_" + k;
+    if (this.mix && this.mix.C["mc:PW_comm_" + k]) K = "mc:PW_comm_" + k; // v1.412 · gesto PW si el jugador tiene banco
     if (!this.mix || !this.mix.C[K]) return !1;
     if (this._commAt && performance.now() - this._commAt < 1500) return !1;
     this._commAt = performance.now();
@@ -71117,7 +71246,7 @@ class bM {
           twoHand: !!o.twoHand,
           name: o.name,
           anim: i,
-          persona: { ...(o.persona || {}), style: o.style },
+          persona: { ...(o.persona || {}), style: o.style, pwId: this.roster[a] }, // v1.412 · banco de animaciones PW
         });
       // v1.303 · voz grabada del personaje (sfx.pvoice): el atleta la pide en sus momentos (levantarse, lamento)
       r._pv = (k, g) => {
@@ -71268,7 +71397,7 @@ class bM {
     return o && i[o] ? o : null;
   }
   applyLooks() {
-    if (!this._rebuilding && this.charLib && this.prof && this.ath.some((A, e) => A && A._mk !== void 0 && A._mk !== this.modelKey(e, this.prof[e]))) {
+    if (!this._rebuilding && this.charLib && this.prof && this.ath.some((A, e) => A && A._mk !== void 0 && (A._mk !== this.modelKey(e, this.prof[e]) || (A.mix && (A._pwk || null) !== (OA.pwFor(this.roster[e]) || null))))) {
       this._rebuilding = !0;
       try {
         this.setCharacter(this.customChar || null);
@@ -99033,7 +99162,7 @@ cC.style.cssText =
 document.addEventListener("DOMContentLoaded", () => document.body.appendChild(cC));
 if (document.body) document.body.appendChild(cC);
 var KV = new Set(),
-  vE = "1.411";
+  vE = "1.412";
 function pE(A) {
   try {
     let e = JSON.parse(localStorage.getItem("pw_errlog") || "[]");
@@ -105447,7 +105576,29 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
         .catch((E) => console.warn("traje", u, E)));
     };
   }
+  // v1.412 · bancos de animaciones PW por personaje (assets/anim_pw/<id>.glb, claves apw/<id>): se cargan cuando un jugador los pide
+  // (OA.pwFor) y antes de cada partido para los de la pista; al llegar uno, se registran sus clips (Gd2) y se rehacen los jugadores
+  {
+    let M = {};
+    OA.pwLibs = OA.pwLibs || {};
+    OA.onNeedPw = (u) => {
+      if (M[u]) return M[u];
+      if (globalThis.PW_ANIM_OLD || !(lP("apw/" + u) || pwHas("apw/" + u))) return null;
+      return (M[u] = Eq("apw/" + u)
+        .then((E) => {
+          if (!E || !E.scene) return;
+          let L = E.scene.userData && E.scene.userData.pwanim;
+          Gd2(L);
+          OA.pwLibs[u] = { scene: E.scene, animations: E.animations || [] };
+          if (q.ath && q.roster && q.roster.includes(u) && !G.inMatch && !G.loading) q.applyLooks();
+        })
+        .catch((E) => console.warn("animaciones PW", u, E)));
+    };
+  }
   let rn = async (M) => {
+    try {
+      await Promise.all(M.filter(Boolean).map((E) => OA.onNeedPw && OA.onNeedPw(E)).filter(Boolean)); // v1.412
+    } catch (E) {}
     if (!q.charLib) return;
     let u = new Set();
     for (let E of M.filter(Boolean)) {
@@ -111009,6 +111160,8 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
         : Eq("anims")
             .then(async (M) => {
               if (M && M.animations.length) (await ZP(M), (OA.mixLib = M));
+              // v1.412 · en las pruebas automáticas (que empiezan partidos sin pasar por la carga) se cargan todos los bancos PW
+              if (OA.mixLib && navigator.webdriver && OA.onNeedPw) await Promise.all(["alex", "lucas", "hugo", "sergio", "dani", "marc", "adrian"].map((u) => OA.onNeedPw(u)));
               return !!OA.mixLib;
             })
             .catch((M) => (console.warn("animaciones", M), !1)));
