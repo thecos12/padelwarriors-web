@@ -1,0 +1,24 @@
+{
+  "dia": {
+    "sol": {
+      "direccion": [
+        -0.769154,
+        0.269703,
+        -0.579363
+      ],
+      "color": "#FFE0B6",
+      "intensidad": 1.68
+    },
+    "cielo": "#B4CBF3",
+    "suelo": "#B9AD9A",
+    "intensidad_ambiente": 1.45,
+    "sombra_tinte": "#777DA8",
+    "niebla": {
+      "color": "#C5CDDB",
+      "cerca_m": 58,
+      "lejos_m": 230
+    },
+    "exposicion": 1.06,
+    "notas": "Tarde cálida bajo cubierta. La luz entra de lado por las ventanas altas y cruza en diagonal. Las gradas quedan en sombra azul violeta y la pista se mantiene luminosa y legible desde ambos fondos, sin teñir de rosa el interior."
+  }
+}
