@@ -1,0 +1,24 @@
+{
+  "eterno": {
+    "sol": {
+      "direccion": [
+        -0.561042,
+        0.207912,
+        -0.801252
+      ],
+      "color": "#FFF1DF",
+      "intensidad": 2.55
+    },
+    "cielo": "#BCBFFF",
+    "suelo": "#5C416B",
+    "intensidad_ambiente": 0.86,
+    "sombra_tinte": "#493557",
+    "niebla": {
+      "color": "#713854",
+      "cerca_m": 48,
+      "lejos_m": 285
+    },
+    "exposicion": 1.1,
+    "notas": "La pista debe sentirse como un club de verdad al borde de un volcán. La luz cálida casi blanca mantiene visibles la bola y las líneas. Fuera de la pista, el hierro y la obsidiana caen en sombras violetas, recortadas por la lava roja y naranja."
+  }
+}

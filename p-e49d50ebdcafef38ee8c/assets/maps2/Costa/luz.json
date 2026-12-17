@@ -1,0 +1,12 @@
+{
+  "atardecer": {
+    "sol": { "direccion": [-0.4480, 0.1877, -0.8741], "color": "#FFD8AF", "intensidad": 2.08 },
+    "cielo": "#B9D2FF",
+    "suelo": "#D2BCA6",
+    "intensidad_ambiente": 1.52,
+    "sombra_tinte": "#667FA7",
+    "niebla": { "color": "#B9CBD9", "cerca_m": 57, "lejos_m": 355 },
+    "exposicion": 1.06,
+    "notas": "Atardecer dorado y claro: caliza cálida, sombras azules y follaje verde legible. Evitar duplicar el sol o aplicar un filtro global rosa."
+  }
+}
