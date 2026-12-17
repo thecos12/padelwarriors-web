@@ -5269,18 +5269,28 @@ if(!workerPath())mainPath();
       var a = new Audio(t.url); a.loop = true; a.volume = Math.max(0, Math.min(1, v)); if (window.__pwMusicOn) return; a.play().catch(function () {}); window.__preMusic = a; } catch (e) {}
   }
   preMusic();
+  /* v1.410 · versión web: los recursos se guardan en el navegador (Cache Storage) y la segunda vez cargan al momento; mientras se
+     descargan de verdad, el texto dice cuántos MB van y que es solo la primera vez. ?nocache = sin guardar (como antes). */
+  var WEB = !OLD && !/[?&]nocache/.test(location.search) && (location.protocol === 'https:' || /[?&]cachetest/.test(location.search)) && !!window.caches, net = 0, CN = 'pw-assets-v1';
   function prog() { var p = M.bytes ? got / M.bytes : 1;
     if (OLD) { if (msg) msg.textContent = (EN ? 'Loading assets… ' : 'Cargando recursos… ') + Math.round(p * 100) + ' %'; }
-    else { if (msg) msg.textContent = EN ? 'Loading…' : 'Cargando…'; var pc = document.getElementById('ldpct'); if (pc) pc.textContent = Math.round(p * 30) + '%';
+    else { if (msg) msg.textContent = WEB && net > 2e6 ? (EN ? 'Downloading the game (first time only) · ' : 'Descargando el juego (solo la primera vez) · ') + Math.round(got / 1e6) + ' / ' + Math.round(M.bytes / 1e6) + ' MB' : (EN ? 'Loading…' : 'Cargando…'); var pc = document.getElementById('ldpct'); if (pc) pc.textContent = Math.round(p * 30) + '%';
       var bi = document.querySelector('#load .bar i'); if (bi) { bi.classList.add('p'); bi.style.width = Math.round(p * 30) + '%'; bi.parentNode.classList.add('hasp'); bi.parentNode.style.setProperty('--lp', Math.round(p * 30) + '%'); } }
     try { document.documentElement.style.setProperty('--lp', (p * 0.35).toFixed(3)); } catch (e) {} }
   function start() { if (fails.length) console.error('Recursos que no se pudieron cargar: ' + fails.join(', '));
     var s = document.createElement('script'); s.src = 'game.js'; document.body.appendChild(s); }
-  function one(k) { active++; var x = new XMLHttpRequest(); x.open('GET', M.assets[k][0]); x.responseType = 'arraybuffer';
+  function oneWeb(k) { active++; var u = M.assets[k][0], sz = M.assets[k][1];
+    caches.open(CN).then(function (c) {
+      return c.match(u).then(function (r) { return r ? r.arrayBuffer() : null; }).then(function (b) {
+        if (b && (!sz || b.byteLength === sz)) return b;
+        return fetch(u).then(function (r) { if (!r.ok) throw 0; var r2 = r.clone(); return r.arrayBuffer().then(function (b2) { net += b2.byteLength; c.put(u, r2).catch(function () {}); return b2; }); });
+      });
+    }).then(function (b) { window.__AB[k] = b; fin(k); }, function () { active--; WEB = false; one(k); }); }
+  function one(k) { if (WEB) return oneWeb(k); active++; var x = new XMLHttpRequest(); x.open('GET', M.assets[k][0]); x.responseType = 'arraybuffer';
     x.onload = function () { if (x.response && (x.status === 200 || x.status === 0)) window.__AB[k] = x.response; else fails.push(k); fin(k); };
     x.onerror = function () { fails.push(k); fin(k); }; x.send(); }
   function fin(k) { got += M.assets[k][1]; active--; done++; prog(); if (done === keys.length) start(); else next(); }
-  function next() { while (active < 6 && q.length) one(q.shift()); }
+  function next() { while (active < (WEB ? 10 : 6) && q.length) one(q.shift()); }
   prog(); if (!keys.length) start(); else next();
 })();
 </script>

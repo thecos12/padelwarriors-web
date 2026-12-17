@@ -89217,6 +89217,11 @@ bM.prototype.evxScene = function () {
 // una bola; lo primero que pase) y desaparece. Escudo dorado: 2 bolas y 2 ataques, por separado; desaparece cuando gasta los cuatro.
 // globalThis.PW_PSHSAVE_OFF = sin salvadas de bola (solo para ataques, como la 1.388).
 // globalThis.PW_PSHIELD_OLD = escudo y cúpula como antes.
+// v1.410 · MR: «cuando tiro el Warrior desaparece el escudo de mis enemigos sin más; no todos los warriors afectan al escudo, solo los
+// que afectan directamente o físicamente a los personajes». El escudo solo para las supertécnicas que tocan a los jugadores (meteoritos,
+// hielo, tornados, gravedad, corte del vacío); las que solo cambian la bola o la vista (espejismo, víbora, eclipse, muro de fuego) pasan
+// y el escudo se queda. globalThis.PW_PSHALL_OLD = para todas las de ataque, como antes.
+var PSH_PHYS = { meteors: 1, meteorRain: 1, ice: 1, tornado: 1, thunderTornado: 1, gravity: 1, voidCut: 1 };
 var PSH = { def: { shield: 1, dome: 2 }, ball: { shield: 1, dome: 2 }, saveR: 1.45, col: { shield: 0x4fd3ff, dome: 0xffc83a } };
 bM.prototype.pshOn = function () {
   return !globalThis.PW_PSHIELD_OLD && !!this.warOn && !this.drill && !this.boss && !this.demo;
@@ -89274,7 +89279,7 @@ bM.prototype.pshBreak = function (T, key) {
   if (this.sfx && this.sfx.im) this.sfx.im("burbuja_recoge", 0.8);
   if (this.stage && this.stage.shake) this.stage.shake(0.3);
   let L = (k) => (typeof BA === "function" ? BA(k) : k);
-  this.fx("counter", { t: T, label: L(s.gold && s.n > 0 ? "¡Escudo dorado! Aguanta uno más" : "¡Escudo! Supertécnica bloqueada"), key, from: 1 - T, p: { ...this.ball.p } });
+  this.fx("counter", { t: T, label: L(s.gold && s.n > 0 ? "¡Escudo dorado! Aguanta uno más" : "¡Escudo! Supertécnica bloqueada") + (key && eI[key] && !globalThis.PW_PSHALL_OLD ? " · " + L(eI[key].name) : ""), key, from: 1 - T, p: { ...this.ball.p } });
   if (this.warGain) this.warGain(T, 0.3);
   this.pshTrim(T);
 };
@@ -89450,7 +89455,7 @@ bM.prototype.pshSave = function (T, A) {
       return mk(!1);
     }
     let s = g.psh && g.psh[O];
-    if (s && s.n > 0 && !def.def && !g.eva) {
+    if (s && s.n > 0 && !def.def && !g.eva && (globalThis.PW_PSHALL_OLD || PSH_PHYS[id])) {
       let P = g.ath[A];
       if (P && P.castAnim) P.castAnim(def.anim, g.state.time);
       g.fx("power", { i: A, t: T, key: id, name: def.name, ult: !!ult, over: !1, lvl: 0, col: def.col, def: !1 });
@@ -99010,7 +99015,7 @@ cC.style.cssText =
 document.addEventListener("DOMContentLoaded", () => document.body.appendChild(cC));
 if (document.body) document.body.appendChild(cC);
 var KV = new Set(),
-  vE = "1.409";
+  vE = "1.410";
 function pE(A) {
   try {
     let e = JSON.parse(localStorage.getItem("pw_errlog") || "[]");
@@ -112753,11 +112758,21 @@ body:not(.pw-plan404old) #pw6plan.side button:not(.on){animation-name:pw6glint2}
     ft.on = 1;
     g.newsPopped = !0;
     g._dpQ = 1; // sin el sobre del día delante del primer punto
-    try {
-      window.__ui.startMatch({ mode: "match", diff: 0, format: "min3" });
-    } catch (e) {
-      ft.on = 0;
+    let go = () => {
+      try {
+        window.__ui.startMatch({ mode: "match", diff: 0, format: "min3" });
+      } catch (e) {
+        ft.on = 0;
+      }
+    };
+    // v1.410 · antes, la tarjeta «TUTORIAL · Aprende jugando» (16zz3); saltarlo deja el menú y no vuelve a salir
+    if (typeof PW_TUT !== "undefined" && PW_TUT && !globalThis.PW_TUT_OLD) {
+      ft.tut = 1;
+      if (typeof MA !== "undefined") ((MA.ftDone = 1), typeof et === "function" && et());
+      PW_TUT.intro(go, () => ((ft.on = 0), (g._dpQ = 0)));
+      return;
     }
+    go();
   }
   function ftHint() {
     css();
@@ -112770,7 +112785,7 @@ body:not(.pw-plan404old) #pw6plan.side button:not(.on){animation-name:pw6glint2}
     setTimeout(() => ft.hint && ft.hint.classList.remove("on"), 5200);
   }
   function ftPoint(g, d) {
-    if (!ft.on || ft.done) return;
+    if (!ft.on || ft.done || ft.tut) return; // v1.410 · con el tutorial, sus retos sustituyen a la tarjeta del primer punto
     ft.done = 1;
     if (typeof MA !== "undefined") ((MA.ftDone = 1), typeof et === "function" && et());
     setTimeout(() => ftAsk(g, d.winner === 0), 1100);
@@ -112956,8 +112971,8 @@ body:not(.pw-plan404old) #pw6plan.side button:not(.on){animation-name:pw6glint2}
       let g = Q(),
         u = G();
       if (ft.on && u.inMatch) ft.seen = 1;
-      if (ft.on && ft.seen && !u.inMatch) ((ft.on = 0), (u._dpQ = 0));
-      if (ft.on && g && u.inMatch && lastHintM !== g.matchId && g.state && (g.state.phase === "serveReady" || g.state.phase === "rally") && typeof evaScreenReady === "function" && evaScreenReady(g)) {
+      if (ft.on && ft.seen && !u.inMatch) ((ft.on = 0), (u._dpQ = 0), typeof PW_TUT !== "undefined" && PW_TUT && PW_TUT.stop());
+      if (ft.on && !ft.tut && g && u.inMatch && lastHintM !== g.matchId && g.state && (g.state.phase === "serveReady" || g.state.phase === "rally") && typeof evaScreenReady === "function" && evaScreenReady(g)) {
         lastHintM = g.matchId;
         ftHint();
       }
@@ -116185,6 +116200,249 @@ body:not(.pw-hud405old):not(.pw-plan404old) #pw6plan.side .t{display:none!import
       }
     } catch (e) {}
     return r;
+  };
+})();
+// v1.410 · TUTORIAL DEL PRIMER PARTIDO (MR, 17-12: «para primeros jugadores sale el tutorial: conviene avisar que es el tutorial y que
+// sea divertido»). El primer partido (16i, «primeros 5 minutos») ya no empieza a ciegas: antes sale la tarjeta «TUTORIAL · Aprende
+// jugando» con los 4 retos y los botones ¡Empezar! / Saltar tutorial. Durante el partido, una barra arriba dice el reto que toca, su
+// progreso y cómo hacerlo; cada reto cumplido salta con «¡RETO CUMPLIDO!», monedas y sonido:
+//   1 · Devuelve 3 bolas   2 · Haz un golpe perfecto   3 · Lanza tu supertécnica (se te llena la barra)   4 · Gana un punto
+// Al acabar, «¡Tutorial completado!» con Seguir jugando / Ir al menú. Sin eventos arcade ni burbujas mientras dura (para no liar).
+// Sustituye a la tarjeta «¡Primer punto!» de la 1.366. globalThis.PW_TUT_OLD = primer partido como antes.
+var PW_TUT = (function () {
+  if (typeof bM === "undefined" || typeof document === "undefined") return null;
+  const T = (k) => (typeof BA === "function" ? BA(k) : k);
+  const Q = () => window.game;
+  const TRX = [
+    ["TUTORIAL", "TUTORIAL", "TUTORIAL", "TUTORIAL", "TUTORIEL"],
+    ["Aprende jugando", "Learn by playing", "Impara giocando", "Aprende a jogar", "Apprends en jouant"],
+    ["Un partido de verdad contra rivales fáciles con 4 retos rápidos. Cada reto cumplido da monedas.", "A real match against easy rivals with 4 quick challenges. Each one you complete gives coins.", "Una partita vera contro rivali facili con 4 sfide rapide. Ogni sfida completata dà monete.", "Um jogo a sério contra rivais fáceis com 4 desafios rápidos. Cada desafio cumprido dá moedas.", "Un vrai match contre des adversaires faciles avec 4 défis rapides. Chaque défi réussi rapporte des pièces."],
+    ["¡Empezar!", "Start!", "Inizia!", "Começar!", "C'est parti !"],
+    ["Saltar tutorial", "Skip tutorial", "Salta tutorial", "Saltar tutorial", "Passer le tutoriel"],
+    ["Devuelve 3 bolas", "Return 3 balls", "Rimanda 3 palle", "Devolve 3 bolas", "Renvoie 3 balles"],
+    ["Haz un golpe perfecto", "Hit a perfect shot", "Fai un colpo perfetto", "Faz uma pancada perfeita", "Réussis un coup parfait"],
+    ["Lanza tu supertécnica", "Use your super move", "Lancia la tua supertecnica", "Lança a tua supertécnica", "Lance ta super-technique"],
+    ["Gana un punto", "Win a point", "Vinci un punto", "Ganha um ponto", "Gagne un point"],
+    ["Desliza el dedo cuando la bola llegue a tu jugador", "Swipe when the ball reaches your player", "Scorri quando la palla arriva al tuo giocatore", "Desliza quando a bola chegar ao teu jogador", "Glisse le doigt quand la balle arrive à ton joueur"],
+    ["Muévete con el joystick y desliza a la derecha cuando llegue la bola", "Move with the joystick and swipe on the right when the ball comes", "Muoviti con il joystick e scorri a destra quando arriva la palla", "Move-te com o joystick e desliza à direita quando vier a bola", "Déplace-toi avec le joystick et glisse à droite quand la balle arrive"],
+    ["Desliza justo cuando el aro de la bola se ponga verde", "Swipe right when the ball's ring turns green", "Scorri proprio quando l'anello della palla diventa verde", "Desliza mesmo quando o aro da bola ficar verde", "Glisse pile quand l'anneau de la balle devient vert"],
+    ["¡Barra llena! Toca el botón WARRIOR ⚡", "Bar full! Tap the WARRIOR button ⚡", "Barra piena! Tocca il pulsante WARRIOR ⚡", "Barra cheia! Toca no botão WARRIOR ⚡", "Barre pleine ! Touche le bouton WARRIOR ⚡"],
+    ["A por el punto: ¡que no vuelva!", "Go for the point: don't let it come back!", "Vai per il punto: che non torni!", "Vai ao ponto: que não volte!", "Va chercher le point : qu'elle ne revienne pas !"],
+    ["¡RETO CUMPLIDO!", "CHALLENGE DONE!", "SFIDA COMPLETATA!", "DESAFIO CUMPRIDO!", "DÉFI RÉUSSI !"],
+    ["¡Tutorial completado!", "Tutorial complete!", "Tutorial completato!", "Tutorial concluído!", "Tutoriel terminé !"],
+    ["Ya sabes jugar a Padel Warriors. Termina el partido o ve al menú a descubrir el resto.", "You know how to play Padel Warriors now. Finish the match or go to the menu to discover the rest.", "Ora sai giocare a Padel Warriors. Finisci la partita o vai al menu a scoprire il resto.", "Já sabes jogar Padel Warriors. Acaba o jogo ou vai ao menu descobrir o resto.", "Tu sais jouer à Padel Warriors. Finis le match ou va au menu découvrir le reste."],
+    ["Reto", "Challenge", "Sfida", "Desafio", "Défi"],
+    ["monedas", "coins", "monete", "moedas", "pièces"],
+  ];
+  try {
+    for (let [A, ...e] of TRX) {
+      let i = [lE, wE, cE, qE];
+      for (let t = 0; t < 4; t++) if (e[t] && i[t][A] === void 0) i[t][A] = e[t];
+    }
+  } catch (e) {}
+  const STEPS = [
+    { id: "hit", need: 3, t: "Devuelve 3 bolas", ic: "🏓" },
+    { id: "perf", need: 1, t: "Haz un golpe perfecto", ic: "✨", h: "Desliza justo cuando el aro de la bola se ponga verde" },
+    { id: "pow", need: 1, t: "Lanza tu supertécnica", ic: "⚡", h: "¡Barra llena! Toca el botón WARRIOR ⚡", war: 1 },
+    { id: "pt", need: 1, t: "Gana un punto", ic: "🏆", h: "A por el punto: ¡que no vuelva!" },
+  ];
+  const COINS = 20;
+  let S = { on: 0, i: 0, n: 0, bar: null, card: null, pop: null, mid: null };
+  const pt = () => document.body.classList.contains("portrait");
+  const hintOf = (s) => s.h || (pt() ? "Desliza el dedo cuando la bola llegue a tu jugador" : "Muévete con el joystick y desliza a la derecha cuando llegue la bola");
+  const snd = (n, v = 0.9) => {
+    try {
+      window.__sfx && __sfx.uiRec && __sfx.uiRec(n, v);
+    } catch (e) {}
+  };
+  function css() {
+    if (document.getElementById("pwtutcss")) return;
+    let s = document.createElement("style");
+    s.id = "pwtutcss";
+    s.textContent = `
+#pwtut{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(30,60,150,.55),rgba(3,6,20,.88));font-family:'PW Display',system-ui;color:#eaf3ff}
+#pwtut.on{display:flex}
+#pwtut .bx{width:min(88vw,440px);padding:20px 18px 16px;border-radius:20px;background:linear-gradient(160deg,#18286a,#0b1430);border:2px solid #d8ff3e;box-shadow:0 0 0 6px rgba(216,255,62,.12),0 14px 50px rgba(0,0,0,.7);text-align:center;animation:pwtutin .45s cubic-bezier(.2,1.6,.4,1)}
+#pwtut .bdg{display:inline-block;padding:4px 14px;border-radius:99px;background:#d8ff3e;color:#0b1430;font:900 13px/1.2 'PW Display',system-ui;letter-spacing:.18em;animation:pwtutpul 1.4s ease-in-out infinite}
+#pwtut h3{margin:10px 0 6px;font:900 italic 32px/1.05 'PW Display',system-ui;color:#fff;text-shadow:0 3px 0 #2a50c8}
+#pwtut p{margin:0 0 12px;font:600 14px/1.35 'PW Display',system-ui;opacity:.92}
+#pwtut ol{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px;text-align:left}
+#pwtut li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.07);font:800 15px/1.2 'PW Display',system-ui;opacity:0;animation:pwtutli .4s ease-out forwards}
+#pwtut li b{flex:0 0 26px;height:26px;border-radius:50%;background:#2a50c8;display:flex;align-items:center;justify-content:center;font-size:14px}
+#pwtut li em{margin-left:auto;font-style:normal;color:#ffd34a;font-size:12px;white-space:nowrap}
+#pwtut button{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:14px;font:900 18px/1 'PW Display',system-ui;cursor:pointer}
+#pwtut .go{background:linear-gradient(180deg,#e8ff6a,#b8e600);color:#0b1430;box-shadow:0 4px 0 #7a9900}
+#pwtut .sk{background:transparent;color:#9fb3e6;font-size:14px;padding:8px}
+#pwtutbar{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 96px);transform:translateX(-50%);z-index:41;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none;font-family:'PW Display',system-ui;max-width:92vw}
+#pwtutbar.on{display:flex}
+#pwtutbar .tp{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:99px;background:rgba(8,14,40,.88);border:2px solid #d8ff3e;box-shadow:0 4px 18px rgba(0,0,0,.45);color:#fff;font:900 15px/1.1 'PW Display',system-ui;white-space:nowrap}
+#pwtutbar .tg{padding:3px 8px;border-radius:99px;background:#d8ff3e;color:#0b1430;font-size:11px;letter-spacing:.1em}
+#pwtutbar .dots{display:flex;gap:4px}
+#pwtutbar .dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.25)}
+#pwtutbar .dots i.f{background:#d8ff3e;box-shadow:0 0 8px #d8ff3e}
+#pwtutbar .hn{padding:4px 10px;border-radius:10px;background:rgba(8,14,40,.72);color:#cfe0ff;font:700 12.5px/1.25 'PW Display',system-ui;text-align:center;white-space:normal}
+#pwtutbar.bump .tp{animation:pwtutbump .4s cubic-bezier(.2,1.8,.4,1)}
+#pwtutpop{position:fixed;left:50%;top:38%;z-index:81;transform:translate(-50%,-50%);pointer-events:none;display:none;text-align:center;font-family:'PW Display',system-ui}
+#pwtutpop.on{display:block;animation:pwtutpop 1.6s ease-out forwards}
+#pwtutpop b{display:block;font:900 italic 38px/1 'PW Display',system-ui;color:#d8ff3e;text-shadow:0 4px 0 #2a50c8,0 0 24px rgba(216,255,62,.6)}
+#pwtutpop span{display:inline-block;margin-top:6px;padding:4px 12px;border-radius:99px;background:#ffd34a;color:#3a2600;font:900 16px/1.2 'PW Display',system-ui}
+#pwtutpop i{position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:2px;animation:pwtutcf 1.1s ease-out forwards}
+@keyframes pwtutin{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+@keyframes pwtutpul{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes pwtutli{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes pwtutbump{0%{transform:scale(1)}40%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes pwtutpop{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}25%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%)}}
+@keyframes pwtutcf{from{transform:translate(-50%,-50%)}to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){#pwtut .bx,#pwtut .bdg,#pwtut li,#pwtutbar.bump .tp,#pwtutpop i{animation:none!important;opacity:1}}
+`;
+    document.head.appendChild(s);
+  }
+  function el(id) {
+    let e = document.getElementById(id);
+    if (!e) ((e = document.createElement("div")), (e.id = id), document.body.appendChild(e));
+    return e;
+  }
+  // tarjeta de entrada: avisa de que es el tutorial
+  function intro(start, skip) {
+    css();
+    let c = (S.card = el("pwtut"));
+    let li = STEPS.map((s, k) => `<li style="animation-delay:${0.15 + k * 0.12}s"><b>${s.ic}</b>${T(s.t)}<em>+${COINS} 🪙</em></li>`).join("");
+    c.innerHTML = `<div class="bx"><span class="bdg">${T("TUTORIAL")}</span><h3>${T("Aprende jugando")}</h3><p>${T("Un partido de verdad contra rivales fáciles con 4 retos rápidos. Cada reto cumplido da monedas.")}</p><ol>${li}</ol><button class="go">${T("¡Empezar!")}</button><button class="sk">${T("Saltar tutorial")}</button></div>`;
+    for (let ev of ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown"]) c.addEventListener(ev, (x) => x.stopPropagation(), { passive: !1 });
+    c.onclick = (x) => {
+      x.stopPropagation();
+      let b = x.target.closest("button");
+      if (!b) return;
+      c.classList.remove("on");
+      snd(b.classList.contains("go") ? "ui_confirmar" : "ui_atras");
+      if (b.classList.contains("go")) ((S.on = 1), (S.i = 0), (S.n = 0), (S.mid = null), start());
+      else skip();
+    };
+    c.classList.add("on");
+    snd("ui_aviso", 0.8);
+  }
+  function bar(bump) {
+    if (!S.on) return;
+    css();
+    let b = (S.bar = el("pwtutbar")),
+      s = STEPS[S.i];
+    if (!s) return b.classList.remove("on");
+    let dots = s.need > 1 ? `<span class="dots">${Array.from({ length: s.need }, (_, k) => `<i class="${k < S.n ? "f" : ""}"></i>`).join("")}</span>` : "";
+    b.innerHTML = `<div class="tp"><span class="tg">${T("TUTORIAL")} ${S.i + 1}/${STEPS.length}</span>${s.ic} ${T(s.t)}${dots}</div><div class="hn">${T(hintOf(s))}</div>`;
+    b.classList.add("on");
+    if (bump) (b.classList.remove("bump"), void b.offsetWidth, b.classList.add("bump"));
+  }
+  function pop() {
+    css();
+    let p = (S.pop = el("pwtutpop")),
+      cf = "",
+      cols = ["#d8ff3e", "#4fb8ff", "#ffd34a", "#ff5a6e", "#b48cff"];
+    for (let k = 0; k < 18; k++) {
+      let a = (k / 18) * 6.283,
+        r = 90 + (k % 3) * 40;
+      cf += `<i style="background:${cols[k % 5]};--x:calc(-50% + ${Math.round(Math.cos(a) * r)}px);--y:calc(-50% + ${Math.round(Math.sin(a) * r)}px)"></i>`;
+    }
+    p.innerHTML = `${cf}<b>${T("¡RETO CUMPLIDO!")}</b><span>+${COINS} ${T("monedas")}</span>`;
+    p.classList.remove("on");
+    void p.offsetWidth;
+    p.classList.add("on");
+  }
+  function coins(n) {
+    try {
+      let P = window.__ui && __ui.prefs;
+      if (P) ((P.coins = (P.coins || 0) + n), typeof et === "function" && et());
+    } catch (e) {}
+  }
+  function advance(g) {
+    S.i++;
+    S.n = 0;
+    coins(COINS);
+    pop();
+    snd("ui_desbloqueo", 1);
+    setTimeout(() => snd("ui_monedas_lluvia", 0.7), 350);
+    try {
+      navigator.vibrate && navigator.vibrate([30, 40, 60]);
+    } catch (e) {}
+    let s = STEPS[S.i];
+    if (s && s.war && g) {
+      // si no hay supertécnicas en este partido, el reto se salta
+      if (!g.warOn || !g.war) return advance(g);
+      g.war[0] = Math.max(g.war[0] || 0, 1);
+    }
+    if (!s) return void setTimeout(() => finish(g), 1500);
+    setTimeout(() => bar(!0), 900);
+  }
+  function finish(g) {
+    S.on = 0;
+    if (S.bar) S.bar.classList.remove("on");
+    if (g) g.ruleSet = "normal";
+    css();
+    let c = (S.card = el("pwtut"));
+    c.innerHTML = `<div class="bx"><span class="bdg">${T("TUTORIAL")}</span><h3>${T("¡Tutorial completado!")}</h3><p>${T("Ya sabes jugar a Padel Warriors. Termina el partido o ve al menú a descubrir el resto.")}</p><button class="go">${T("Seguir jugando")}</button><button class="sk">${T("Ir al menú")}</button></div>`;
+    c.onclick = (x) => {
+      x.stopPropagation();
+      let b = x.target.closest("button");
+      if (!b) return;
+      c.classList.remove("on");
+      let q = Q();
+      if (q && q.state) q.state.paused = !1;
+      if (b.classList.contains("sk") && q && window.__ui) {
+        try {
+          let u = window.__ui.ui || {};
+          ((u.inMatch = !1), q.endDrill(), window.__ui.startDemo(), window.__ui.openMenu());
+        } catch (e) {}
+      }
+    };
+    if (g && g.state) g.state.paused = !0;
+    c.classList.add("on");
+    snd("ui_nivel", 1);
+  }
+  // progreso de los retos
+  let fx0 = bM.prototype.fx;
+  bM.prototype.fx = function (n, d) {
+    let r = fx0.apply(this, arguments);
+    if (!S.on || this.demo || this.drill || this.boss) return r;
+    try {
+      if (S.mid == null) S.mid = this.matchId;
+      if (S.mid !== this.matchId) return r;
+      let s = STEPS[S.i];
+      if (!s || !d) return r;
+      let ok = 0;
+      if (s.id === "hit" && n === "hit" && d.i === 0 && !d.serve) ok = 1;
+      else if (s.id === "perf" && n === "timing" && d.i === 0 && d.q === "perfect") ok = 1;
+      else if (s.id === "pow" && n === "power" && d.i === 0) ok = 1;
+      else if (s.id === "pt" && n === "point" && d.winner === 0) ok = 1;
+      if (ok) {
+        S.n++;
+        if (S.n >= s.need) advance(this);
+        else (bar(!0), snd("ui_moneda_" + (1 + (S.n % 3)), 0.7));
+      }
+    } catch (e) {}
+    return r;
+  };
+  let fr0 = bM.prototype.frame;
+  bM.prototype.frame = function (dt) {
+    let r = fr0.apply(this, arguments);
+    if (S.on && !this.demo && !this.drill) {
+      if (this.ruleSet !== "calma") this.ruleSet = "calma"; // sin eventos mientras dura
+      if (this.eva && this.evaEnd) try { this.evaEnd(); } catch (e) {}
+      let s = STEPS[S.i];
+      if (s && s.war && this.warOn && this.war && !(this.war[0] >= 1) && !(this.powers && this.powers.list && this.powers.list.some((p) => p.i === 0))) this.war[0] = 1;
+      // la barra solo con el partido a la vista
+      let vis = typeof evaScreenReady !== "function" || evaScreenReady(this);
+      if (S.bar) S.bar.classList.toggle("on", !!vis && !!s);
+      else if (vis && s) bar();
+    }
+    return r;
+  };
+  return {
+    intro,
+    on: () => !!S.on,
+    st: () => ({ on: S.on, i: S.i, n: S.n, mid: S.mid }),
+    stop() {
+      S.on = 0;
+      if (S.bar) S.bar.classList.remove("on");
+    },
   };
 })();
 // v1.409 · sonido en el navegador (enlace web, iPhone): sin la app de Android el navegador no deja sonar nada hasta el
