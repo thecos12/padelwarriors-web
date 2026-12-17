@@ -49043,7 +49043,7 @@ uniform vec3 uAx; uniform float uSq; uniform float uSt;`,
   // presentación del partido (startCine intro, 5,2 s): dron alto → rivales (rótulo) → tu equipo (rótulo) → grúa hasta la cámara TV
   function camIntro(K, p) {
     let off = globalThis.__pwIntroOff || 0,
-      t = off ? Math.max(0, (K.t ?? K.u * (5.2 + off)) - off) * (5.2 / 6) : K.t ?? K.u * 5.2, // v1.392 · tras el VS, 6 s a la vista
+      t = off ? Math.max(0, (K.t ?? K.u * (5.2 + off)) - off) * (5.2 / (typeof pwFLY === "function" ? pwFLY() : 6)) : K.t ?? K.u * 5.2, // v1.392 · tras el VS, 6 s a la vista
       ps = K.ps || [],
       mid = (a, b) => {
         let q = [ps[a], ps[b]].filter(Boolean);
@@ -67222,7 +67222,9 @@ var bd = { tech: 3, ult: 5 },
     lucas: ["shield", "dome"],
     dani: ["meteors", "meteorRain"],
     marc: globalThis.PW_MARC_OLD ? ["ballMirage", "eclipse"] : ["venom", "eclipse"],
-    hugo: ["clones", "cloneStorm"],
+    // v1.409 · MR: «quita los dos reflejos de jugadores, se ven duplicados un poco más al fondo»: eran las copias de la supertécnica de
+    // Hugo (Doble y Tormenta de clones). Hugo pasa a Espejismo (técnica) y Tornado (definitiva). PW_HUGOCLONES_OLD = copias como antes
+    hugo: globalThis.PW_HUGOCLONES_OLD ? ["clones", "cloneStorm"] : ["ballMirage", "tornado"],
     alex: ["firewall", "thunderTornado"],
     sergio: ["magnet", "ice"],
     adrian: ["gravity", "voidCut"],
@@ -90071,6 +90073,225 @@ body.pw-busy #pwshotcap,body.pw-busy #pwpowt{display:none!important}
     return r;
   };
 })();
+// v1.409 · BURBUJAS DE ESCUDO (MR, 17-12): «los warriors no se consiguen por las burbujas sino llegando al modo Overdrive tras el
+// peloteo, como ya está ahora; las burbujas que aparecen solo son escudos que van saliendo al azar (no seguidas, a veces); se pueden
+// tocar en la pantalla y tu jugador va a por ella; con cuidado de que no se vaya mientras nos viene la bola».
+// - Supertécnicas: vuelve el sistema de la energía (Overdrive): cada jugador carga su barra con el peloteo y lanza SU supertécnica con
+//   el botón Warrior (la IA las lanza sola). Las burbujas de supertécnica de la 1.351 ya no salen (bubOn() = falso).
+// - Burbujas: solo de escudo (el escudo de la supertécnica de Lucas: para una supertécnica rival o salva una bola perdida). Sale una
+//   de vez en cuando (18-42 s de juego entre una y otra, nunca dos a la vez) en el campo de una pareja que aún no tiene escudo; dura 12 s.
+//   La coge el primero de esa pareja que pasa por encima.
+// - Tocar la burbuja: con el movimiento automático (vertical), si tocas la burbuja de tu campo tu jugador va a por ella. Solo se acepta
+//   mientras la bola va hacia los rivales (la golpeó tu pareja) y no tienes bola que jugar; si el rival golpea, tu jugador la deja y
+//   vuelve a por la bola. Si la bola viene hacia ti, el toque no se toma como «ir a la burbuja» (sigue siendo un golpe normal).
+// - La IA va a por la burbuja de su campo cuando no tiene bola que jugar y la bola va hacia los rivales.
+// globalThis.PW_SHBUB_OLD = burbujas de supertécnica como en la 1.408.
+var SHB = { r: 0.85, life: 12, gap0: 18, gap1: 42, first: 10, tapPx: 64, goMax: 3.2 };
+bM.prototype.shbOn = function () {
+  let e = this.state;
+  return !globalThis.PW_SHBUB_OLD && !!this.warOn && !this.drill && !this.boss && !this.demo && !e.warmup && e.mode !== "practice" && (!this.pshOn || this.pshOn());
+};
+(function () {
+  if (globalThis.PW_SHBUB_OLD) return;
+  let bo = bM.prototype.bubOn;
+  bM.prototype.bubOn = function () {
+    return !1;
+  };
+  let mesh = function (S) {
+    if (!S || !S.scene || typeof Ht === "undefined") return null;
+    let col = 0x4fd3ff,
+      g = new Ht.Group(),
+      core = new Ht.Mesh(new Ht.SphereGeometry(0.46, 24, 16), new Ht.MeshBasicMaterial({ color: col, transparent: !0, opacity: 0.32, depthWrite: !1, blending: Ht.AdditiveBlending })),
+      rim = new Ht.Mesh(new Ht.SphereGeometry(0.55, 24, 16), new Ht.MeshBasicMaterial({ color: 0xffffff, transparent: !0, opacity: 0.2, depthWrite: !1, side: Ht.BackSide, blending: Ht.AdditiveBlending })),
+      ring = new Ht.Mesh(new Ht.TorusGeometry(0.74, 0.05, 8, 40), new Ht.MeshBasicMaterial({ color: col, transparent: !0, opacity: 0.9, depthWrite: !1, blending: Ht.AdditiveBlending })),
+      // escudo dentro: un disco con borde (se lee como escudo, no como estrella)
+      shield = new Ht.Mesh(new Ht.CylinderGeometry(0.22, 0.22, 0.05, 6), new Ht.MeshBasicMaterial({ color: 0xe9fbff })),
+      boss = new Ht.Mesh(new Ht.TorusGeometry(0.22, 0.035, 6, 6), new Ht.MeshBasicMaterial({ color: col }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = -0.55;
+    shield.rotation.x = Math.PI / 2;
+    boss.position.z = 0.03;
+    shield.add(boss);
+    g.add(core, rim, ring, shield);
+    g.userData.parts = { core, rim, ring, shield };
+    g.renderOrder = 6;
+    S.scene.add(g);
+    return g;
+  };
+  let kill = function (G) {
+    let b = G.shb;
+    if (b && b.m) {
+      b.m.parent && b.m.parent.remove(b.m);
+      b.m.traverse((o) => {
+        if (o.isMesh) (o.geometry.dispose(), o.material.dispose());
+      });
+    }
+    G.shb = null;
+    G.shbGo = null;
+  };
+  let rnd = (G) => {
+    let s = ((G._shbSeed = ((G._shbSeed || 12345) * 1103515245 + 12345) >>> 0) / 4294967296);
+    return s;
+  };
+  bM.prototype.shbSpawn = function () {
+    let e = this.state,
+      ok = [0, 1].filter((T) => !(this.psh && this.psh[T]) && [T * 2, T * 2 + 1].some((i) => this.ath[i] && !this.ath[i].inactive));
+    if (!ok.length) return !1;
+    let T = ok[Math.floor(rnd(this) * ok.length)],
+      x = (rnd(this) - 0.5) * 6.4,
+      z = Ii[T] * (3.4 + rnd(this) * 4.4),
+      b = { T, x, z, t0: e.time, m: mesh(this.stage) };
+    if (b.m) b.m.position.set(x, 0.75, z);
+    this.shb = b;
+    if (this.sfx && this.sfx.uiRec) this.sfx.uiRec("ui_estrella_1", 0.6);
+    if (this.sfx && this.sfx.im) this.sfx.im("burbuja_aparece", 0.6);
+    return !0;
+  };
+  // ¿se puede ir a por la burbuja ahora? Solo mientras la bola se aleja (la golpeó la pareja de A) y A no tiene bola que jugar
+  bM.prototype.shbFree = function (A) {
+    let e = this.state;
+    return e.phase === "rally" && !e.serveActive && e.lastTeam === Ve(A) && !this.plans[A] && !(this.busySwing && this.busySwing(A));
+  };
+  bM.prototype.shbGive = function (T, i) {
+    let b = this.shb;
+    if (!b) return;
+    this.pshGive && this.pshGive(T, "shield");
+    let an = this.stage && this.stage.anime;
+    if (an && an.on) an.play("burst", { x: b.x, y: 0.8, z: b.z }, { size: 2.2, life: 0.45, pal: "blue" });
+    if (typeof PW_SPR !== "undefined" && !globalThis.PW_SPR_OFF) PW_SPR.play("im_burbuja_estalla", { x: b.x, y: 0.9, z: b.z }, { size: 2 });
+    if (this.sfx && this.sfx.im) this.sfx.im("burbuja_recoge", 0.8);
+    else if (this.sfx && this.sfx.uiRec) this.sfx.uiRec("ui_equipar", 0.7);
+    this.fx("shieldBubble", { t: T, i });
+    try {
+      let U = globalThis.__ui;
+      if (U && U.toast) U.toast(typeof BA === "function" ? BA(T === 0 ? "¡Escudo para tu pareja!" : "Los rivales cogen un escudo") : "Escudo");
+    } catch (x) {}
+    kill(this);
+    this._shbNext = this.state.time + SHB.gap0 + rnd(this) * (SHB.gap1 - SHB.gap0);
+  };
+  let sm = bM.prototype.startMatch;
+  if (sm)
+    bM.prototype.startMatch = function () {
+      kill(this);
+      this._shbNext = null;
+      return sm.apply(this, arguments);
+    };
+  // a dónde va cada uno: el humano solo si ha tocado la burbuja (y mientras se pueda); la IA sola, sin bola que jugar
+  let hf = bM.prototype.homeFor;
+  bM.prototype.homeFor = function (A) {
+    let r = hf.apply(this, arguments),
+      b = this.shb;
+    if (!b || !this.shbOn() || this.state.phase !== "rally" || Ve(A) !== b.T) return r;
+    if (this.isHuman(A)) {
+      let g = this.shbGo;
+      if (A === 0 && g && this.autoMove && this.shbFree(0) && this.state.time - g.t0 < SHB.goMax) return { x: b.x, z: b.z };
+      return r;
+    }
+    if (!this.shbFree(A)) return r;
+    let m = this.ath[A ^ 1],
+      dA = Math.hypot(this.ath[A].pos.x - b.x, this.ath[A].pos.z - b.z),
+      dM = m && !m.inactive && !this.isHuman(A ^ 1) && this.shbFree(A ^ 1) ? Math.hypot(m.pos.x - b.x, m.pos.z - b.z) : 99;
+    return dA <= dM ? { x: b.x, z: b.z } : r;
+  };
+  let fr = bM.prototype.frame;
+  bM.prototype.frame = function (dt) {
+    let r = fr.apply(this, arguments);
+    try {
+      if (!this.shbOn()) {
+        if (this.shb) kill(this);
+        return r;
+      }
+      let e = this.state;
+      if (e.phase === "over") {
+        if (this.shb) kill(this);
+        return r;
+      }
+      if (this._shbNext == null) this._shbNext = e.time + SHB.first + rnd(this) * 14;
+      let b = this.shb;
+      if (!b) {
+        // solo en pleno peloteo y fuera de los eventos; si no toca, se espera (el tiempo de espera es de juego)
+        if (e.phase === "rally" && e.time >= this._shbNext && !this.eva && !this._evaPend && !this.shbSpawn()) this._shbNext = e.time + 6;
+        return r;
+      }
+      let t = e.time - b.t0;
+      if (t > SHB.life || this.eva) {
+        kill(this);
+        this._shbNext = e.time + SHB.gap0 * 0.6 + rnd(this) * (SHB.gap1 - SHB.gap0);
+        return r;
+      }
+      if (b.m) {
+        let p = b.m.userData.parts,
+          s = Math.min(1, t / 0.35) * (t > SHB.life - 1.2 ? Math.max(0, (SHB.life - t) / 1.2) : 1);
+        b.m.position.y = 0.75 + Math.sin(t * 3) * 0.08;
+        b.m.scale.setScalar(s * (1 + 0.06 * Math.sin(t * 7)));
+        p.shield.rotation.z = t * 2.2;
+        p.ring.rotation.z = t * 1.5;
+        // mientras se puede tocar (tu campo, bola alejándose), el aro late más fuerte: «tócame»
+        let tap = b.T === 0 && this.autoMove && this.isHuman(0) && this.shbFree(0);
+        p.ring.scale.setScalar((tap ? 1.12 : 1) + (tap ? 0.22 : 0.12) * Math.sin(t * (tap ? 7 : 4)));
+        p.ring.material.opacity = tap ? 1 : 0.75;
+      }
+      if (this.shbGo && (!this.shbFree(0) || e.time - this.shbGo.t0 > SHB.goMax)) this.shbGo = null;
+      if (e.phase !== "rally") return r;
+      for (let i of [b.T * 2, b.T * 2 + 1]) {
+        let a = this.ath[i];
+        if (!a || a.inactive) continue;
+        if (Math.hypot(a.pos.x - b.x, a.pos.z - b.z) < SHB.r) {
+          this.shbGive(b.T, i);
+          break;
+        }
+      }
+    } catch (err) {
+      console.warn("burbuja escudo", err);
+    }
+    return r;
+  };
+  // toque en la burbuja: se proyecta a la pantalla y, si el dedo cae encima y se puede, se consume el toque (no es un golpe)
+  bM.prototype.shbTap = function (cx, cy) {
+    let b = this.shb,
+      S = this.stage;
+    if (!b || !b.m || b.T !== 0 || !this.shbOn() || !this.autoMove || !this.isHuman(0) || !this.shbFree(0) || !S || !S.camera || !S.renderer) return !1;
+    let el = S.renderer.domElement,
+      R = el.getBoundingClientRect(),
+      v = b.m.position.clone().project(S.camera);
+    if (v.z > 1) return !1;
+    let sx = R.left + ((v.x + 1) / 2) * R.width,
+      sy = R.top + ((1 - v.y) / 2) * R.height,
+      // radio en pantalla de la burbuja (0,8 m) para que el toque valga aunque esté lejos o cerca
+      e2 = b.m.position.clone().add(new b.m.position.constructor(0.8, 0, 0)).project(S.camera),
+      rp = Math.abs(((e2.x - v.x) / 2) * R.width),
+      rad = Math.max(SHB.tapPx, rp * 1.4);
+    if (Math.hypot(cx - sx, cy - sy) > rad) return !1;
+    this.shbGo = { t0: this.state.time };
+    this.requestPlan && this.requestPlan();
+    if (this.sfx && this.sfx.uiRec) this.sfx.uiRec("ui_toque", 0.6);
+    return !0;
+  };
+  if (typeof document !== "undefined") {
+    let on = (ev) => {
+      try {
+        let G = globalThis.game;
+        if (!G || !G.shbTap) return;
+        let t = ev.target;
+        if (t && t.closest && t.closest("button,a,input,select,.ab,#warbtn,#pw6plan,[data-act],[data-f]")) return;
+        let p = ev.changedTouches ? ev.changedTouches[0] : ev;
+        if (p && G.shbTap(p.clientX, p.clientY)) (ev.stopPropagation(), ev.stopImmediatePropagation(), ev.cancelable && ev.preventDefault());
+      } catch (x) {}
+    };
+    // en captura y antes que los gestos del juego; el «touchstart» y el «pointerdown» del mismo toque se consumen los dos
+    let last = 0,
+      wrap = (ev) => {
+        let G = globalThis.game;
+        if (ev.type === "touchstart" || ev.type === "pointerdown") {
+          let before = G && G.shbGo;
+          on(ev);
+          if (G && G.shbGo && G.shbGo !== before) last = performance.now();
+          else if (performance.now() - last < 400 && G && G.shbGo) (ev.stopPropagation(), ev.stopImmediatePropagation());
+        } else if (performance.now() - last < 600) (ev.stopPropagation(), ev.stopImmediatePropagation());
+      };
+    for (let k of ["touchstart", "pointerdown", "touchend", "pointerup", "mousedown", "mouseup", "click"]) window.addEventListener(k, wrap, { capture: !0, passive: !1 });
+  }
+})();
 class To {
   constructor(A, e, i) {
     ((this.game = A),
@@ -98789,7 +99010,7 @@ cC.style.cssText =
 document.addEventListener("DOMContentLoaded", () => document.body.appendChild(cC));
 if (document.body) document.body.appendChild(cC);
 var KV = new Set(),
-  vE = "1.408";
+  vE = "1.409";
 function pE(A) {
   try {
     let e = JSON.parse(localStorage.getItem("pw_errlog") || "[]");
@@ -105647,7 +105868,7 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
         qt.pv = globalThis.PW_PREVIA.montarRuleta(w.querySelector("#pvrl"), {
           sedes,
           resultado: res,
-          giroMs: globalThis.PW_PREVIA_GIRO || (globalThis.PW_RULETA391_OLD ? 1000 : 2900), // v1.391 · MR: «que dure un poquito más girando y no tan rápido»
+          giroMs: globalThis.PW_PREVIA_GIRO || (globalThis.PW_PREVIA409_OLD ? (globalThis.PW_RULETA391_OLD ? 1000 : 2900) : 1900), // v1.409 · MR: «la previa va lenta»: 1,9 s (PW_PREVIA409_OLD = 2,9 s) // v1.391 · MR: «que dure un poquito más girando y no tan rápido»
           pulsoMs: 400,
           lbl: { eligiendo: BA("Eligiendo pista"), elegida: BA("Pista elegida") },
           tick: () => fA.ui("cursor", 0.55),
@@ -105655,7 +105876,7 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
             (w.style.setProperty("--pv-bg", s.hero), w.classList.add("ok"), fA.ui("open", 1.2), Se(0, 0.2, 0.4, 120));
           },
         });
-        gn((globalThis.PW_PREVIA_GIRO || (globalThis.PW_RULETA391_OLD ? 1000 : 2900)) + 400 + 1300, hC); // v1.392 · antes contaba 1 s de giro aunque desde la 1.391 dura 2,9 s: la carga entraba con la ruleta aún girando
+        gn((globalThis.PW_PREVIA_GIRO || (globalThis.PW_PREVIA409_OLD ? (globalThis.PW_RULETA391_OLD ? 1000 : 2900) : 1900)) + 400 + (globalThis.PW_PREVIA409_OLD ? 1300 : 700), hC); // v1.392 · antes contaba 1 s de giro aunque desde la 1.391 dura 2,9 s: la carga entraba con la ruleta aún girando
       });
     },
     mr = () => {
@@ -106418,11 +106639,14 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
         .filter((kA) => U[kA])
         .map((kA) => S(kA, "r"))
         .join("")}</div>`;
-      let wA = globalThis.PW_INTRO392_OLD || globalThis.PW_VSSKIP_OLD ? 5200 : 6000;
+      // v1.409 · MR: «las pantallas previas al partido cambian a tirones»: entre la carga y el VS se veía la pista con el HUD un
+      // instante. El VS tapa la pantalla (fondo opaco, sin contenido) desde ya, mientras acaba la carga. PW_VSWAIT_OLD = como antes
+      if (!globalThis.PW_VSWAIT_OLD) E.classList.add("vswait");
+      let wA = globalThis.PW_INTRO392_OLD || globalThis.PW_VSSKIP_OLD ? 5200 : 1000 * pwVSD();
       q.holdUntil = performance.now() + 60000;
       let qA = () => {
           (clearTimeout(G._introT),
-            E.classList.remove("on", "stats"),
+            E.classList.remove("on", "stats", "vswait"),
             (q.holdUntil = 0),
             window.removeEventListener("keydown", LA, !0),
             window.removeEventListener("pointerdown", LA, !0),
@@ -106628,13 +106852,13 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
           // globalThis.PW_INTRO392_OLD = como antes
           if (G.inMatch && !q.drill) {
             let nw = !globalThis.PW_INTRO392_OLD && !globalThis.PW_VSSKIP_OLD;
-            globalThis.__pwIntroOff = nw ? 6 : 0;
-            q.startCine("intro", globalThis.PW_VSSKIP_OLD ? 5.2 : nw ? 12 : 6.4);
+            globalThis.__pwIntroOff = nw ? pwVSD() : 0;
+            q.startCine("intro", globalThis.PW_VSSKIP_OLD ? 5.2 : nw ? pwVSD() + pwFLY() : 6.4);
             // v1.405 · MR: «a la entrada de los mapas le falta música»: la música del partido entra ya con el VS (fundido corto) y al
             // empezar los planos del mapa suena la ovación del público. globalThis.PW_INTROMUS_OLD = como antes
             if (!globalThis.PW_INTROMUS_OLD) {
               ((fA._mmFast = 1), (G._mmKey = null), dr());
-              if (nw) setTimeout(() => G.inMatch && q.cine && q.cine.kind === "intro" && fA.crowdReact && fA.crowdReact("ovacion"), 6000);
+              if (nw) setTimeout(() => G.inMatch && q.cine && q.cine.kind === "intro" && fA.crowdReact && fA.crowdReact("ovacion"), 1000 * pwVSD());
             }
           } // v1.367 · 1,2 s más de cara a cara para leerlo (ya no se salta)
         };
@@ -110496,7 +110720,7 @@ ${p && p.how ? `<p class="cdhow">${BA(p.how)}</p>` : ""}
           {
             let k = "";
             if (q.cine && q.cine.kind === "intro" && !globalThis.PW_INTRO_OLD && !globalThis.PW_CAMDIR_OLD) {
-              let t = Math.max(0, q.cine.t - (globalThis.__pwIntroOff || 0)) * ((globalThis.__pwIntroOff || 0) ? 5.2 / 6 : 1);
+              let t = Math.max(0, q.cine.t - (globalThis.__pwIntroOff || 0)) * ((globalThis.__pwIntroOff || 0) ? 5.2 / pwFLY() : 1);
               k = !globalThis.PW_INTRO404_OLD ? "" : t >= 1.55 && t < 2.75 ? "r" : t >= 2.85 && t < 3.95 ? "o" : ""; // v1.404 · la intro ya no enfoca a los jugadores
             }
             {
@@ -111199,6 +111423,7 @@ body.pi2h #pi2top .p2back,body.pi2s #pi2top .p2prof{display:none}
 .p2more button{flex:1 1 calc(50% - 8px);min-height:44px;display:flex!important;align-items:center;gap:8px;padding:6px 12px!important;background:rgba(7,19,33,.66)!important;border:1px solid rgba(255,243,220,.16)!important;font-size:15px;font-weight:700;line-height:1.1}
 .p2more button i{width:20px;height:20px;flex:none;background:center/contain no-repeat}
 .p2more button span{min-width:0;overflow-wrap:anywhere}
+body:not(.pw-p2musold) .p2music{display:none!important}
 .p2music{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,243,220,.16)}
 .p2music>i{width:28px;height:28px;flex:none;background:${ico("sonido", "coral")} center/contain no-repeat}
 .p2music div{flex:1;min-width:0}.p2music small{display:block;font-size:11px;letter-spacing:.24em;text-transform:uppercase;opacity:.75}
@@ -112004,8 +112229,8 @@ body.portrait #intro.v2 .ivs>b{width:min(34vw,150px)!important}
     // en el rey de la pista o uno contra uno: igual, con un jugador por lado
     phase(E, "a");
     tm.push(
-      setTimeout(() => (cut(E), phase(E, "b")), N392 ? 1700 : 1300),
-      setTimeout(() => (cut(E), phase(E, "c")), N392 ? 3400 : 2600),
+      setTimeout(() => (cut(E), phase(E, "b")), N392 ? Math.round(283 * (typeof pwVSD === "function" ? pwVSD() : 6)) : 1300),
+      setTimeout(() => (cut(E), phase(E, "c")), N392 ? Math.round(567 * (typeof pwVSD === "function" ? pwVSD() : 6)) : 2600),
     );
     // v1.392 · más vida en el cara a cara: chispas que saltan del VS y un segundo barrido de luz sobre el panel
     if (N392 && !reduce())
@@ -114712,6 +114937,9 @@ return {montarConejoSuperpuesto};
     s.textContent = `
 #h2top,#h2bot,#h2cut{display:none}
 body.pw-hud2 #h2top,body.pw-hud2 #h2bot{display:flex}
+/* v1.409 · repetición: el rótulo REPETICIÓN quedaba debajo de la banda del marcador (MR: «se corta por la interfaz superior»). Durante la repetición se esconden las bandas y el rótulo va arriba, encima de todo. body.pw-rp409old = como antes */
+body.replay:not(.pw-rp409old) #h2top,body.replay:not(.pw-rp409old) #h2bot,body.replay:not(.pw-rp409old) #h2cut,body.replay:not(.pw-rp409old) #warhint{display:none!important}
+body.replay:not(.pw-rp409old) #rbadge{z-index:40;top:calc(env(safe-area-inset-top,0px) + 10px);bottom:auto;max-width:calc(100vw - 24px);overflow:hidden}
 body.pw-hud2 .hud .bug,body.pw-hud2 #wpan,body.pw-hud2 #rallyb,body.pw-hud2 #pwpowt,body.pw-hud2 #pwshotcap,body.pw-hud2 #mtimer,body.pw-hud2 #evtimer,body.pw-hud2 .techcut,body.pw-hud2 #sigban,body.pw-hud2 #pkstrip{display:none!important}
 #h2top{position:fixed;left:0;right:0;top:0;z-index:28;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 9px;align-items:center;justify-content:space-between;gap:10px;
  background:linear-gradient(180deg,rgba(8,12,30,.96),rgba(10,16,38,.9));border-bottom:2px solid rgba(127,227,255,.28);box-shadow:0 6px 18px rgba(0,0,0,.35);font-family:'PW Display',system-ui;color:#fff}
@@ -115958,5 +116186,40 @@ body:not(.pw-hud405old):not(.pw-plan404old) #pw6plan.side .t{display:none!import
     } catch (e) {}
     return r;
   };
+})();
+// v1.409 · sonido en el navegador (enlace web, iPhone): sin la app de Android el navegador no deja sonar nada hasta el
+// primer toque, y la música del menú (que se pidió antes) se quedaba parada aunque luego se tocara. Con cada toque, si el
+// sonido está suspendido o la canción parada, se reanuda. En iPhone, además, el sonido de la web se calla con el interruptor
+// de silencio salvo que la sesión de audio sea de «reproducción». PW_AUDIOGESTO_OLD = como antes.
+(function () {
+  if (globalThis.PW_AUDIOGESTO_OLD) return;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+  } catch (e) {}
+  let kick = () => {
+    let s = globalThis.__sfx;
+    if (!s) return;
+    try {
+      s.unlock && s.unlock();
+      if (s.ctx && s.ctx.state !== "running") s.ctx.resume().catch(() => {});
+      let t = s.trackNode;
+      if (t && t.audio && t.audio.paused && s.musicWant > 0 && !s.musicPaused && s.on !== false && !document.hidden && !globalThis.__PW_INTRO) t.audio.play().catch(() => {});
+    } catch (e) {}
+  };
+  for (let ev of ["pointerdown", "touchend", "keydown"]) document.addEventListener(ev, kick, !0);
+})();
+
+// v1.409 · MR: «las pantallas previas al partido van lentas»: VS 6 → 4,4 s y el vuelo por el mapa 6 → 4,6 s. PW_VSDUR_OLD = 6 y 6.
+function pwVSD() {
+  return globalThis.PW_VSDUR_OLD ? 6 : 4.4;
+}
+function pwFLY() {
+  return globalThis.PW_VSDUR_OLD ? 6 : 4.6;
+}
+(function () {
+  if (typeof document === "undefined") return;
+  let st = document.createElement("style");
+  st.textContent = "#intro.vswait:not(.on):not([hidden]){display:block!important;background:#04081a!important;animation:none!important}#intro.vswait:not(.on)>*{visibility:hidden!important}#intro.vswait.on{animation-name:pwvsin!important;animation-duration:" + pwVSD() + "s!important}@keyframes pwvsin{0%,92%{opacity:1}100%{opacity:0}}";
+  (document.head || document.documentElement).appendChild(st);
 })();
 
