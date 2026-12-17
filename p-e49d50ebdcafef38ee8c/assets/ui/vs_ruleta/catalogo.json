@@ -1,0 +1,67 @@
+{
+  "pistas": [
+    {
+      "id": "club",
+      "nombre": "Club Warriors",
+      "ficha": "pistas/ficha_club.webp",
+      "hero": null
+    },
+    {
+      "id": "costa",
+      "nombre": "Costa Sunset",
+      "ficha": "pistas/ficha_costa.webp",
+      "hero": null
+    },
+    {
+      "id": "mediterraneo",
+      "nombre": "Mediterráneo",
+      "ficha": "pistas/ficha_mediterraneo.webp",
+      "hero": null
+    },
+    {
+      "id": "desierto",
+      "nombre": "Oasis del Desierto",
+      "ficha": "pistas/ficha_desierto.webp",
+      "hero": "pistas/hero_desierto.webp"
+    },
+    {
+      "id": "barrio",
+      "nombre": "Barrio",
+      "ficha": "pistas/ficha_barrio.webp",
+      "hero": null
+    },
+    {
+      "id": "azotea",
+      "nombre": "Azotea",
+      "ficha": "pistas/ficha_azotea.webp",
+      "hero": null
+    },
+    {
+      "id": "estadio",
+      "nombre": "Estadio",
+      "ficha": "pistas/ficha_estadio.webp",
+      "hero": null
+    },
+    {
+      "id": "atrio",
+      "nombre": "Atrio",
+      "ficha": "pistas/ficha_atrio.webp",
+      "hero": null
+    },
+    {
+      "id": "pabellon",
+      "nombre": "Pabellón",
+      "ficha": "pistas/ficha_pabellon.webp",
+      "hero": null
+    }
+  ],
+  "retratos": {
+    "alex": "retratos/alex.webp",
+    "lucas": "retratos/lucas.webp",
+    "hugo": "retratos/hugo.webp",
+    "sergio": "retratos/sergio.webp",
+    "dani": "retratos/dani.webp",
+    "marc": "retratos/marc.webp",
+    "adrian": "retratos/adrian.webp"
+  }
+}
