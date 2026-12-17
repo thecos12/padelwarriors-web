@@ -1,0 +1,5 @@
+luz_sol=#FFE0A5
+luz_ambiente=#A49BCF
+niebla=#BB8667
+borde_pista=#B17D32
+acento=#2466C3
